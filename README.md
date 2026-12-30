@@ -31,3 +31,5 @@ Personal note-taking and knowledge organization web application built with Next.
 - Decouple category error notifications into a shared `ToastContext` or `NotificationsContext`.
 - Scope `Retry` callbacks per operation (`loadNotes`, `handleConfirmImproveWithAi`, `handleOpenVersions`, `confirmDeleteNote`, and category mutations).
 - Audit secondary modals for any remaining untranslated strings.
+
+<img width="1288" height="890" alt="memento" src="https://github.com/user-attachments/assets/7c190eeb-4503-4dae-8bc1-1391e16351f9" />
