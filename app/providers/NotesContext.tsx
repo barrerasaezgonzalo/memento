@@ -2,14 +2,22 @@
 
 import {
   createContext,
+  useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
 } from "react";
-import type { Dispatch, SetStateAction } from "react";
 import { ModalType, Note, NoteVersion } from "../types";
-import { createNote, getNotes, updateNote } from "../services/Notes";
+import {
+  createNote,
+  getNotes,
+  updateNote,
+  deleteNote,
+} from "../services/Notes";
 import { useAuth } from "../hooks/useAuth";
 import { createNoteVersion, getNoteVersions } from "../services/NoteVersions";
 
@@ -31,7 +39,8 @@ interface NotesContextValue {
   saveCurrentVersion: () => Promise<void>;
   handleOpenVersions: () => Promise<void>;
   resetNoteState: () => void;
-  handleSelectNote: (note: Note) => void;
+  handleSelectNote: (note: Note) => Promise<void>;
+  handleGoHome: () => Promise<void>;
   handleImproveWithAi: () => void;
   activeModal: ModalType;
   setActiveModal: Dispatch<SetStateAction<ModalType>>;
@@ -48,14 +57,16 @@ interface NotesContextValue {
   handleRestoreOriginal: () => void;
   handleRestoreVersion: () => void;
   handleCreateNote: () => Promise<void>;
-  handleConfirmImproveWithAi: () => void;
+  handleConfirmImproveWithAi: () => Promise<void>;
   selectVersion: (version: NoteVersion) => void;
   handleDownload: () => void;
-
-  pendingNoteDelete: Note | null;
-  setPendingNoteDelete: Dispatch<SetStateAction<Note | null>>;
+  noteToDelete: Note | null;
+  setNoteToDelete: Dispatch<SetStateAction<Note | null>>;
   handleDeleteNote: () => void;
-  confirmDeleteNote: () => void;
+  confirmDeleteNote: () => Promise<void>;
+  isSaving: boolean;
+  saveError: string | null;
+  clearSaveError: () => void;
 }
 
 export const NotesContext = createContext<NotesContextValue | undefined>(
@@ -65,6 +76,16 @@ export const NotesContext = createContext<NotesContextValue | undefined>(
 interface NotesProviderProps {
   children: ReactNode;
 }
+
+const isNoteBlank = (note: Pick<Note, "title" | "content">): boolean => {
+  const cleanTitle = note.title.trim();
+  const cleanContent = note.content.replace(/<[^>]*>/g, "").trim();
+  const isDefaultTitle =
+    cleanTitle === "" || /^nueva nota\d*$/i.test(cleanTitle);
+  return isDefaultTitle && cleanContent === "";
+};
+const isDraftNote = (noteId: string | number | null | undefined): boolean =>
+  String(noteId ?? "").startsWith("draft-");
 
 export function NotesProvider({ children }: NotesProviderProps) {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -84,16 +105,20 @@ export function NotesProvider({ children }: NotesProviderProps) {
     noteId: string;
     content: string;
   } | null>(null);
-  4;
   const [showingDiff, setShowingDiff] = useState<boolean>(false);
+  const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
+  const selectedNoteRef = useRef<Note | null>(selectedNote);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const clearSaveError = useCallback(() => {
+    setSaveError(null);
+  }, []);
 
-  const [pendingNoteDelete, setPendingNoteDelete] = useState<Note | null>(null);
+  selectedNoteRef.current = selectedNote;
 
-  // Carga las notas de Supabase cuando el usuario está autenticado.
   useEffect(() => {
     if (loading) return;
     if (!user?.id) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setNotes([]);
       setSelectedNote(null);
       return;
@@ -106,6 +131,7 @@ export function NotesProvider({ children }: NotesProviderProps) {
           setNotes(data);
         }
       } catch (error) {
+        setSaveError("Could not load notes.");
         console.error("Error loading notes:", error);
       }
     };
@@ -115,65 +141,150 @@ export function NotesProvider({ children }: NotesProviderProps) {
     };
   }, [user?.id, loading]);
 
-  // Limpia los estados temporales relacionados con la nota seleccionada.
-  const resetNoteState = () => {
+  const resetNoteState = useCallback(() => {
     setOriginalContent(null);
     setSelectedVersion(null);
+    setShowingDiff(false);
     setActiveModal(null);
-  };
+  }, []);
 
-  // Selecciona una nota y limpia los estados temporales anteriores.
-  const handleSelectNote = (note: Note) => {
-    setSelectedNote(note);
+  const persistOrDiscardNote = useCallback(
+    async (note: Note): Promise<Note | null> => {
+      if (!user) return note;
+      if (isNoteBlank(note)) {
+        setNotes((prev) => prev.filter((item) => item.id !== note.id));
+        if (isDraftNote(note.id)) {
+          return null;
+        }
+        try {
+          await deleteNote(note.id);
+        } catch (error) {
+          console.error("Error deleting blank note:", error);
+        }
+        return null;
+      }
+
+      if (isDraftNote(note.id)) {
+        const payload: Omit<Note, "id"> = {
+          title: note.title,
+          content: note.content,
+          category: note.category,
+          featured: note.featured,
+          updatedAt: new Date().toISOString(),
+        };
+        try {
+          const createdNote = await createNote(user.id, payload);
+          setNotes((prev) =>
+            prev.map((item) => (item.id === note.id ? createdNote : item)),
+          );
+          setSelectedNote((current) =>
+            current?.id === note.id ? createdNote : current,
+          );
+          return createdNote;
+        } catch (error) {
+          setSaveError("Could not save changes. Your draft is still here.");
+          console.error("Error creating note:", error);
+          return note;
+        }
+      }
+
+      try {
+        await updateNote(note);
+      } catch (error) {
+        setSaveError("Could not save changes. Your draft is still here.");
+        console.error("Error updating note:", error);
+      }
+      return note;
+    },
+    [user],
+  );
+
+  const handleSelectNote = useCallback(
+    async (note: Note) => {
+      const current = selectedNoteRef.current;
+      if (current && current.id !== note.id) {
+        await persistOrDiscardNote(current);
+      }
+      setSelectedNote(note);
+      resetNoteState();
+    },
+    [persistOrDiscardNote, resetNoteState],
+  );
+
+  const handleGoHome = useCallback(async () => {
+    const current = selectedNoteRef.current;
+    if (current) {
+      await persistOrDiscardNote(current);
+    }
     resetNoteState();
-  };
+    setSelectedNote(null);
+    setSelectedCategory("all");
+    setSearchQuery("");
+    setShowFavoritesOnly(false);
+  }, [persistOrDiscardNote, resetNoteState]);
 
-  // Actualiza los campos de la nota y opcionalmente guarda los cambios en Supabase.
-  const handleNoteChange = async (
-    changes: Partial<Note>,
-    save: boolean = true,
-  ) => {
-    if (!selectedNote) return;
-    const updatedNote = {
-      ...selectedNote,
-      ...changes,
-    };
-    setSelectedNote(updatedNote);
-    setNotes((prev) =>
-      prev.map((note) => (note.id === updatedNote.id ? updatedNote : note)),
-    );
-    if (save) {
+  const handleNoteChange = useCallback(
+    async (changes: Partial<Note>, save: boolean = true) => {
+      const current = selectedNoteRef.current;
+      if (!current) return;
+      const updatedNote: Note = {
+        ...current,
+        ...changes,
+        updatedAt: new Date().toISOString(),
+      };
+      setSelectedNote(updatedNote);
+      setNotes((prev) =>
+        prev.map((note) => (note.id === updatedNote.id ? updatedNote : note)),
+      );
+      if (!save) return;
+      if (isDraftNote(updatedNote.id)) {
+        if (!isNoteBlank(updatedNote)) {
+          await persistOrDiscardNote(updatedNote);
+        }
+        return;
+      }
       try {
         await updateNote(updatedNote);
       } catch (error) {
         console.error("Error updating note:", error);
       }
-    }
-  };
+    },
+    [persistOrDiscardNote],
+  );
 
-  // Guarda una nueva versión del contenido de la nota y actualiza su historial.
-  const saveCurrentVersion = async () => {
-    if (!selectedNote || !user) return;
-    const versions = noteVersion[selectedNote.id] ?? [];
-    if (versions[0]?.content === selectedNote.content) return;
+  const saveCurrentVersion = useCallback(async () => {
+    const current = selectedNoteRef.current;
+    if (!current || !user) return;
+    if (isDraftNote(current.id) || isNoteBlank(current)) return;
+
+    const versions = noteVersion[current.id] ?? [];
+    if (versions[0]?.content === current.content) return;
+
+    setSaveError(null);
+    setIsSaving(true);
+
     try {
-      await createNoteVersion(user.id, selectedNote.id, selectedNote.content);
+      await updateNote(current);
+      await createNoteVersion(user.id, current.id, current.content);
+
       const version: NoteVersion = {
-        id: Date.now().toString(),
-        content: selectedNote.content,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        content: current.content,
         createdAt: new Date().toISOString(),
       };
+
       setNoteVersion((prev) => ({
         ...prev,
-        [selectedNote.id]: [version, ...(prev[selectedNote.id] ?? [])],
+        [current.id]: [version, ...(prev[current.id] ?? [])],
       }));
-      await updateNote(selectedNote);
     } catch (error) {
       console.error("Error guardando versión:", error);
+      setSaveError("Could not save changes. Your draft is still here.");
+    } finally {
+      setIsSaving(false);
     }
-  };
+  }, [noteVersion, user]);
 
-  // Filtra las notas según la categoría, búsqueda y favoritos seleccionados.
   const filteredNotes = useMemo(() => {
     return notes.filter((note) => {
       const matchesCategory =
@@ -186,34 +297,31 @@ export function NotesProvider({ children }: NotesProviderProps) {
     });
   }, [notes, selectedCategory, searchQuery, showFavoritesOnly]);
 
-  // Carga el historial de versiones de la nota seleccionada y abre su modal.
-  const handleOpenVersions = async () => {
-    if (!selectedNote) return;
+  const handleOpenVersions = useCallback(async () => {
+    const current = selectedNoteRef.current;
+    if (!current || isDraftNote(current.id)) return;
     try {
-      const versions = await getNoteVersions(selectedNote.id);
-      setNoteVersion((prev) => ({
-        ...prev,
-        [selectedNote.id]: versions,
-      }));
+      const versions = await getNoteVersions(current.id);
+      setNoteVersion((prev) => ({ ...prev, [current.id]: versions }));
       setActiveModal("versions");
     } catch (error) {
+      setSaveError("Could not load note versions.");
       console.error("Error cargando versiones:", error);
     }
-  };
+  }, []);
 
-  // Prepara la nota seleccionada para iniciar el proceso de mejora con IA.
-  const handleImproveWithAi = () => {
-    if (!selectedNote) return;
+  const handleImproveWithAi = useCallback(() => {
+    if (!selectedNoteRef.current) return;
     resetNoteState();
     setActiveModal("aiConfirm");
-  };
+  }, [resetNoteState]);
 
-  // Confirma la mejora de la nota con IA.
-  const handleConfirmImproveWithAi = async () => {
-    if (!selectedNote) return;
+  const handleConfirmImproveWithAi = useCallback(async () => {
+    const current = selectedNoteRef.current;
+    if (!current) return;
     setOriginalContent({
-      noteId: selectedNote.id,
-      content: selectedNote.content,
+      noteId: current.id,
+      content: current.content,
     });
     setActiveModal(null);
     try {
@@ -223,7 +331,7 @@ export function NotesProvider({ children }: NotesProviderProps) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          content: selectedNote.content,
+          content: current.content,
         }),
       });
       if (!response.ok) {
@@ -232,73 +340,74 @@ export function NotesProvider({ children }: NotesProviderProps) {
       const data: { content: string } = await response.json();
       await handleNoteChange({ content: data.content });
     } catch (error) {
+      setSaveError("Could not improve the note. Your draft is still here.");
       console.error("Error mejorando nota:", error);
     }
-  };
+  }, [handleNoteChange]);
 
-  // Crea una nueva nota.
-  const handleCreateNote = async () => {
+  const handleCreateNote = useCallback(async () => {
     if (!user) return;
+    const current = selectedNoteRef.current;
+    if (current) {
+      await persistOrDiscardNote(current);
+    }
     resetNoteState();
-    const newCategory = "uncategorized";
-    const newNote: Omit<Note, "id"> = {
+    const draftNote: Note = {
+      id: `draft-${Date.now()}`,
       title: "Nueva nota",
       content: "",
-      category: newCategory,
+      category: "uncategorized",
       featured: false,
       updatedAt: new Date().toISOString(),
     };
-    try {
-      const createdNote = await createNote(user.id, newNote);
-      setNotes((prev) => [createdNote, ...prev]);
-      setSelectedNote(createdNote);
-    } catch (error) {
-      console.error("Error creating note:", error);
-    }
-  };
+    setNotes((prev) => [draftNote, ...prev]);
+    setSelectedNote(draftNote);
+  }, [persistOrDiscardNote, resetNoteState, user]);
 
-  // Restaura el contenido original de la nota.
-  const handleRestoreOriginal = () => {
-    if (
-      !selectedNote ||
-      !originalContent ||
-      originalContent.noteId !== selectedNote.id
-    )
+  const handleRestoreOriginal = useCallback(() => {
+    const current = selectedNoteRef.current;
+    if (!current || !originalContent || originalContent.noteId !== current.id) {
       return;
-    const updatedNote = {
-      ...selectedNote,
+    }
+    const updatedNote: Note = {
+      ...current,
       content: originalContent.content,
+      updatedAt: new Date().toISOString(),
     };
     setSelectedNote(updatedNote);
     setNotes((prev) =>
       prev.map((note) => (note.id === updatedNote.id ? updatedNote : note)),
     );
     resetNoteState();
-  };
+    if (!isDraftNote(updatedNote.id)) {
+      void updateNote(updatedNote);
+    }
+  }, [originalContent, resetNoteState]);
 
-  // Maneja la desconexión del usuario.
-  const handleDisconnect = () => {
+  const handleDisconnect = useCallback(() => {
     setActiveModal("disconnect");
-  };
+  }, []);
 
-  // Selecciona una versión de la nota para comparar.
-  const selectVersion = (version: NoteVersion) => {
-    resetNoteState();
-    openHistoryDiff(version);
-  };
-
-  // Abrir comparación
-  const openHistoryDiff = (version: NoteVersion) => {
+  const openHistoryDiff = useCallback((version: NoteVersion) => {
     setSelectedVersion(version);
     setShowingDiff(true);
-  };
+  }, []);
 
-  // Restaura la versión seleccionada de la nota.
-  const handleRestoreVersion = () => {
-    if (!selectedNote || !selectedVersion) return;
-    const updatedNote = {
-      ...selectedNote,
+  const selectVersion = useCallback(
+    (version: NoteVersion) => {
+      resetNoteState();
+      openHistoryDiff(version);
+    },
+    [openHistoryDiff, resetNoteState],
+  );
+
+  const handleRestoreVersion = useCallback(() => {
+    const current = selectedNoteRef.current;
+    if (!current || !selectedVersion) return;
+    const updatedNote: Note = {
+      ...current,
       content: selectedVersion.content,
+      updatedAt: new Date().toISOString(),
     };
     setSelectedNote(updatedNote);
     setNotes((prev) =>
@@ -306,52 +415,56 @@ export function NotesProvider({ children }: NotesProviderProps) {
     );
     setSelectedVersion(null);
     setShowingDiff(false);
-  };
+    if (!isDraftNote(updatedNote.id)) {
+      void updateNote(updatedNote);
+    }
+  }, [selectedVersion]);
 
-  // Descarga el contenido de la nota seleccionada.
-  const handleDownload = () => {
-    if (!selectedNote) return;
-    const blob = new Blob(
-      [`${selectedNote.title}\n\n${selectedNote.content}`],
-      { type: "text/plain;charset=utf-8" },
-    );
+  const handleDownload = useCallback(() => {
+    const current = selectedNoteRef.current;
+    if (!current) return;
+    const blob = new Blob([`${current.title}\n\n${current.content}`], {
+      type: "text/plain;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${selectedNote.title || "nota"}.txt`;
+    link.download = `${current.title || "nota"}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  };
+  }, []);
 
-  // Abre el modal de configuración.
-  const handleOpenCategoriesManager = () => {
+  const handleOpenCategoriesManager = useCallback(() => {
     setActiveModal("admin-categories");
-  };
+  }, []);
 
-  const handleDeleteNote = () => {
-    if (selectedNote) {
-      setPendingNoteDelete(selectedNote);
+  const handleDeleteNote = useCallback(() => {
+    if (selectedNoteRef.current) {
+      setNoteToDelete(selectedNoteRef.current);
     }
-  };
+  }, []);
 
-  const confirmDeleteNote = () => {
-    if (!pendingNoteDelete) return;
-
-    const remainingNotes = notes.filter(
-      (note) => note.id !== pendingNoteDelete.id,
-    );
-
+  const confirmDeleteNote = useCallback(async () => {
+    if (!noteToDelete) return;
+    const target = noteToDelete;
+    const remainingNotes = notes.filter((note) => note.id !== target.id);
     setNotes(remainingNotes);
-
-    if (selectedNote?.id === pendingNoteDelete.id) {
+    if (selectedNote?.id === target.id) {
       resetNoteState();
       setSelectedNote(remainingNotes[0] ?? null);
     }
-
-    setPendingNoteDelete(null);
-  };
+    setNoteToDelete(null);
+    if (!isDraftNote(target.id)) {
+      try {
+        await deleteNote(target.id);
+      } catch (error) {
+        setSaveError("Could not delete the note. Your draft is still here.");
+        console.error("Error deleting note:", error);
+      }
+    }
+  }, [noteToDelete, notes, resetNoteState, selectedNote?.id]);
 
   const value: NotesContextValue = {
     notes,
@@ -362,8 +475,8 @@ export function NotesProvider({ children }: NotesProviderProps) {
     setSelectedCategory,
     searchQuery,
     setSearchQuery,
-    pendingNoteDelete,
-    setPendingNoteDelete,
+    noteToDelete,
+    setNoteToDelete,
     noteVersion,
     setNoteVersion,
     selectedVersion,
@@ -378,6 +491,7 @@ export function NotesProvider({ children }: NotesProviderProps) {
     handleOpenVersions,
     resetNoteState,
     handleSelectNote,
+    handleGoHome,
     handleOpenCategoriesManager,
     handleDisconnect,
     handleDeleteNote,
@@ -393,6 +507,9 @@ export function NotesProvider({ children }: NotesProviderProps) {
     setActiveModal,
     showingDiff,
     setShowingDiff,
+    saveError,
+    isSaving,
+    clearSaveError,
   };
 
   return (

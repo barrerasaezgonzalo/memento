@@ -21,7 +21,7 @@ export function Note() {
           />
           <p className={`text-sm flex items-center gap-1 text-emerald-700/70`}>
             <CircleCheck size={15} className="text-emerald-700/70" />
-            <span>Changes will be saved automatically</span>
+            <span>Saves automatically when you leave the field.</span>
           </p>
         </div>
         <Buttons />

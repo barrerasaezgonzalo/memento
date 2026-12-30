@@ -19,6 +19,8 @@ interface CategoriesContextValue {
   setEditingItem: Dispatch<SetStateAction<EditableItem | null>>;
   newItemName: string;
   setNewItemName: Dispatch<SetStateAction<string>>;
+  categoryError: string | null;
+  clearCategoryError: () => void;
   handleSaveItem: (e: React.FormEvent<HTMLFormElement>) => Promise<void>;
   handleAddItem: (e: React.FormEvent<HTMLFormElement>) => Promise<void>;
   handleEditItem: (item: Category) => void;
@@ -42,14 +44,17 @@ export function CategoriesProvider({ children }: CategoriesProviderProps) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [editingItem, setEditingItem] = useState<EditableItem | null>(null);
   const [newItemName, setNewItemName] = useState<string>("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [deletingItem, setDeletingItem] = useState<Category | null>(null);
   const { setActiveModal, setNotes, setSelectedNote } = useNotes();
 
-  // Carga las categorías de Supabase cuando el usuario está autenticado.
+  const clearCategoryError = () => {
+    setCategoryError(null);
+  };
+
   useEffect(() => {
     if (loading) return;
     if (!user?.id) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCategories([]);
       return;
     }
@@ -70,10 +75,10 @@ export function CategoriesProvider({ children }: CategoriesProviderProps) {
     };
   }, [user?.id, loading]);
 
-  // Selecciona una categoría para editar.
   const handleEditItem = (item: Category) => {
     if (item.name === "uncategorized") return;
 
+    setCategoryError(null);
     setEditingItem({
       type: "categories",
       value: item.name,
@@ -83,20 +88,27 @@ export function CategoriesProvider({ children }: CategoriesProviderProps) {
     setNewItemName(item.name);
   };
 
-  // Crea una categoría en Supabase.
   const handleAddItem = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!user?.id) return;
 
     const trimmed = newItemName.trim().toLowerCase();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setCategoryError("Enter a category name.");
+      return;
+    }
 
     const exists = categories.some(
       (item) => item.name.toLowerCase() === trimmed,
     );
 
-    if (exists) return;
+    if (exists) {
+      setCategoryError("Category already exists.");
+      return;
+    }
+
+    setCategoryError(null);
 
     try {
       const newCategory = await createCategory(user.id, trimmed);
@@ -104,29 +116,38 @@ export function CategoriesProvider({ children }: CategoriesProviderProps) {
       setNewItemName("");
     } catch (error) {
       console.error("Error creating category:", error);
+      setCategoryError("Could not create category.");
     }
   };
 
   const cancelEditingItem = () => {
     setEditingItem(null);
     setNewItemName("");
+    setCategoryError(null);
   };
 
-  // Actualiza la categoría y las notas asociadas en Supabase.
   const handleSaveItem = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!editingItem || !user?.id) return;
 
     const trimmed = newItemName.trim().toLowerCase();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setCategoryError("Enter a category name.");
+      return;
+    }
 
     const exists = categories.some(
       (item) =>
         item.id !== editingItem.id && item.name.toLowerCase() === trimmed,
     );
 
-    if (exists) return;
+    if (exists) {
+      setCategoryError("Category already exists.");
+      return;
+    }
+
+    setCategoryError(null);
 
     try {
       await updateCategory(editingItem.id, user.id, trimmed);
@@ -140,16 +161,17 @@ export function CategoriesProvider({ children }: CategoriesProviderProps) {
       cancelEditingItem();
     } catch (error) {
       console.error("Error updating category:", error);
+      setCategoryError("Could not update category.");
     }
   };
 
   const handleDeleteItem = (item: Category) => {
     if (item.name === "uncategorized") return;
+    setCategoryError(null);
     setDeletingItem(item);
     setActiveModal("delete-category");
   };
 
-  // Elimina la categoría y reasigna sus notas a uncategorized.
   const handleConfirmDeleteItem = async () => {
     if (!deletingItem || !user?.id) return;
 
@@ -177,6 +199,7 @@ export function CategoriesProvider({ children }: CategoriesProviderProps) {
       setDeletingItem(null);
     } catch (error) {
       console.error("Error deleting category:", error);
+      setCategoryError("Could not delete category.");
     }
   };
 
@@ -187,6 +210,8 @@ export function CategoriesProvider({ children }: CategoriesProviderProps) {
     setEditingItem,
     newItemName,
     setNewItemName,
+    categoryError,
+    clearCategoryError,
     handleEditItem,
     handleAddItem,
     handleSaveItem,

@@ -5,7 +5,7 @@ export function Notes() {
   const { filteredNotes, handleSelectNote, handleCreateNote, selectedNote } =
     useNotes();
   return (
-    <nav className="mt-4 border-t border-slate-300 pt-2 flex-1 space-y-0.5 overflow-y-auto mx-4 pb-4 min-w-0">
+    <nav className="border-t border-slate-300 pt-2 flex-1 space-y-0.5 overflow-y-auto mx-4 pb-4 min-w-0">
       {filteredNotes.length === 0 ? (
         <p className="px-2 py-4 text-center text-sm text-slate-500">
           No notes were found,

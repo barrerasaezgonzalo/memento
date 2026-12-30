@@ -34,11 +34,6 @@ export interface DatabaseCategory {
 }
 
 export type EditableItem = { type: "categories"; value: string; id: number };
-export type PendingDelete = {
-  type: "categories";
-  value: string;
-  affectedNotes: number;
-};
 export type NoteVersion = { id: string; content: string; createdAt: string };
 export type ModalType =
   | "aiConfirm"
@@ -56,3 +51,37 @@ export interface ConfirmDialogProps {
   onCancel: () => void;
   onConfirm: () => void;
 }
+
+interface PaletteNote {
+  id: string;
+  title: string;
+  content: string;
+}
+
+export interface CommandPaletteProps {
+  notes: PaletteNote[];
+  onOpenNote: (noteId: string) => void;
+  onCreateNote: () => void;
+  onShowFavorites: () => void;
+  onOpenCategoriesManager: () => void;
+}
+
+export type PaletteItem =
+  | {
+      id: string;
+      type: "action";
+      label: string;
+      description: string;
+      iconName: React.ReactNode;
+      run: () => void;
+      color?: string;
+    }
+  | {
+      id: string;
+      type: "note";
+      label: string;
+      description: string;
+      iconName: React.ReactNode;
+      run: () => void;
+      color?: string;
+    };

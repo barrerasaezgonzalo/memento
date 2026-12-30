@@ -5,7 +5,7 @@ export function Logout() {
   const { handleDisconnect } = useNotes();
 
   return (
-    <div className="border-t border-slate-200 p-3">
+    <div className="p-2">
       <button
         type="button"
         onClick={handleDisconnect}

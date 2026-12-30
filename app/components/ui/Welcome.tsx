@@ -2,145 +2,197 @@ import { useCategories } from "@/app/hooks/useCategories";
 import { useNotes } from "@/app/hooks/useNotes";
 import { FileText, Folder, Plus, Star } from "lucide-react";
 
+interface StatCard {
+  label: string;
+  value: number;
+  icon: typeof FileText;
+}
+
 export function Welcome() {
-  const { notes, handleSelectNote, handleCreateNote } = useNotes();
+  const { notes, handleSelectNote, handleCreateNote, setSelectedCategory } =
+    useNotes();
   const { categories } = useCategories();
-  const favoritesCount = notes.filter((note) => note.featured).length;
+
+  const favoriteNotes = notes.filter((note) => note.featured);
   const recentNotes = [...notes]
-    .sort(
-      (a, b) =>
-        new Date(b.updatedAt ?? "").getTime() -
-        new Date(a.updatedAt ?? "").getTime(),
-    )
+    .sort((a, b) => {
+      const timeA = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      const timeB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return timeB - timeA;
+    })
     .slice(0, 3);
 
+  const stats: StatCard[] = [
+    { label: "Notes created", value: notes.length, icon: FileText },
+    { label: "Favorites", value: favoriteNotes.length, icon: Star },
+    { label: "Categories", value: categories.length, icon: Folder },
+  ];
+
   return (
-    <div className="flex flex-1 items-start justify-center overflow-y-auto p-8 pt-24">
-      <div className="w-full max-w-5xl space-y-8">
-        {/* Welcome header */}
-        <div className="relative overflow-hidden rounded border border-slate-200 bg-slate-100 p-6">
-          <div className="absolute -right-10 -top-10 h-48 w-48 rounded-full bg-orange-200/40 blur-3xl" />
+    <div className="flex flex-1 justify-center overflow-y-auto bg-[#f8f9fb] px-8 py-10">
+      <div className="w-full max-w-5xl space-y-7">
+        <div className="flex flex-col justify-between gap-4 rounded border border-slate-200 bg-white px-6 py-5 sm:flex-row sm:items-center">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Your ideas, in one place.
+            </h1>
+            <p className="text-sm text-slate-500">
+              Capture, organize, and develop your thoughts without losing track.
+            </p>
+          </div>
 
-          <div className="relative space-y-5">
-            <div className="space-y-2">
-              <h1 className="text-4xl font-semibold tracking-tight text-slate-800">
-                Tus ideas, en un solo lugar.
-              </h1>
-              <p className="max-w-lg text-base leading-relaxed text-slate-500">
-                Captura, organiza y desarrolla tus pensamientos. Todo lo que
-                necesitas recordar, siempre a mano.
-              </p>
-            </div>
+          <button
+            type="button"
+            onClick={handleCreateNote}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded bg-orange-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-orange-600"
+          >
+            <Plus size={17} />
+            Create a note
+          </button>
+        </div>
 
-            <button
-              type="button"
-              onClick={handleCreateNote}
-              className="inline-flex cursor-pointer items-center gap-2 rounded bg-orange-400 px-4 py-2.5 text-sm font-medium text-slate-50 transition-all hover:scale-105 hover:bg-orange-500"
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {stats.map(({ label, value, icon: Icon }) => (
+            <div
+              key={label}
+              className="flex items-center gap-4 rounded border border-slate-200 bg-white px-5 py-4"
             >
-              <Plus size={17} />
-              Crear una nota
-            </button>
-          </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-orange-50 text-orange-500">
+                <Icon size={20} />
+              </div>
+              <div>
+                <p className="text-xl font-semibold text-slate-900">{value}</p>
+                <p className="text-xs font-medium text-slate-500">{label}</p>
+              </div>
+            </div>
+          ))}
         </div>
 
-        {/* Statistics */}
-        <div className="grid grid-cols-3 gap-4">
-          <div className="flex items-center gap-4 rounded border border-slate-300 bg-white p-5">
-            <div className="rounded bg-orange-50 p-3">
-              <FileText className="text-orange-500" size={23} />
-            </div>
-            <div>
-              <p className="text-2xl font-semibold text-slate-800">
-                {notes.length}
-              </p>
-              <p className="text-sm text-slate-500">Notas creadas</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 rounded border border-slate-300 bg-white p-5">
-            <div className="rounded bg-orange-50 p-3">
-              <Star className="text-orange-500" size={23} />
-            </div>
-            <div>
-              <p className="text-2xl font-semibold text-slate-800">
-                {favoritesCount}
-              </p>
-              <p className="text-sm text-slate-500">Favoritas</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 rounded border border-slate-300 bg-white p-5">
-            <div className="rounded bg-orange-50 p-3">
-              <Folder className="text-orange-500" size={23} />
-            </div>
-            <div>
-              <p className="text-2xl font-semibold text-slate-800">
-                {categories.length}
-              </p>
-              <p className="text-sm text-slate-500">Categorías</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Recent notes */}
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-slate-700">
-                Notas recientes
-              </h2>
-            </div>
-
+            <h2 className="text-sm font-semibold text-slate-800">
+              Recent notes
+            </h2>
             {recentNotes.length > 0 && (
-              <span className="text-sm text-slate-400">
-                Últimas {recentNotes.length}
+              <span className="text-xs text-slate-400">
+                Last {recentNotes.length}
               </span>
             )}
           </div>
 
           {recentNotes.length > 0 ? (
-            <div className="grid grid-cols-2 gap-3 rounded border border-slate-300 bg-white px-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               {recentNotes.map((note) => (
                 <button
                   key={note.id}
                   type="button"
                   onClick={() => handleSelectNote(note)}
-                  className="group flex w-full cursor-pointer items-start gap-3 py-4 text-left first:border-r border-slate-300"
+                  className="group flex w-full cursor-pointer flex-col justify-between gap-3 rounded border border-slate-200 bg-white p-4 text-left transition hover:border-orange-300 hover:bg-orange-50/30"
                 >
-                  <div className="rounded bg-slate-100 p-2">
-                    <FileText size={20} className="text-slate-400" />
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 rounded bg-slate-100 p-2 text-slate-500 transition group-hover:bg-orange-100 group-hover:text-orange-600">
+                      <FileText size={16} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-slate-800">
+                        {note.title}
+                      </p>
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                        {note.content || "No content yet"}
+                      </p>
+                    </div>
                   </div>
-
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-700">
-                      {note.title}
-                    </p>
-                    <p className="line-clamp-2 text-sm text-slate-400">
-                      {note.content || "Sin contenido todavía"}
-                    </p>
-                    <p className="text-sm text-slate-600">{note.category}</p>
-                  </div>
+                  <span className="w-fit rounded bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 capitalize">
+                    {note.category}
+                  </span>
                 </button>
               ))}
             </div>
           ) : (
-            <div className="rounded border border-dashed border-slate-300 bg-slate-50 px-6 py-10 text-center">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded bg-white">
-                <FileText size={23} className="text-slate-400" />
+            <div className="rounded border border-dashed border-slate-200 bg-slate-50/70 px-6 py-10 text-center">
+              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400">
+                <FileText size={20} />
               </div>
-              <h3 className="text-base font-medium text-slate-700">
-                Todavía no tienes notas
+              <h3 className="text-sm font-medium text-slate-800">
+                You don&apos;t have any notes yet
               </h3>
-              <p className="mt-1 text-sm text-slate-400">
-                Este es un buen momento para empezar a capturar tus ideas.
+              <p className="mt-1 text-xs text-slate-500">
+                This is a good time to start capturing your ideas.
               </p>
             </div>
           )}
         </div>
 
-        <p className="text-center text-sm text-slate-400">
-          Un espacio para pensar, crear y recordar.
-        </p>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-800">Favorites</h2>
+            <span className="text-xs text-slate-400">
+              {favoriteNotes.length}{" "}
+              {favoriteNotes.length === 1 ? "note" : "notes"}
+            </span>
+          </div>
+
+          {favoriteNotes.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              {favoriteNotes.slice(0, 6).map((note) => (
+                <button
+                  key={note.id}
+                  type="button"
+                  onClick={() => handleSelectNote(note)}
+                  className="group flex w-full cursor-pointer flex-col justify-between gap-3 rounded border border-slate-200 bg-white p-4 text-left transition hover:border-orange-300 hover:bg-orange-50/30"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 rounded-lg bg-orange-50 p-2 text-orange-500 transition group-hover:bg-orange-100">
+                      <Star size={16} className="fill-orange-400" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-slate-800">
+                        {note.title}
+                      </p>
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                        {note.content || "No content yet"}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="w-fit rounded bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 capitalize">
+                    {note.category}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded border border-dashed border-slate-200 bg-slate-50/70 px-4 py-4 text-xs text-slate-500">
+              Star a note to keep it here.
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-800">Categories</h2>
+            <span className="text-xs text-slate-400">{categories.length}</span>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {categories.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                onClick={() => setSelectedCategory(category.name)}
+                className="cursor-pointer rounded border border-slate-400 bg-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-orange-300 hover:bg-orange-50/50 hover:text-orange-700 capitalize"
+              >
+                {category.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setSelectedCategory("all")}
+              className="cursor-pointer rounded border border-slate-400 bg-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-orange-300 hover:bg-orange-50/50 hover:text-orange-700 capitalize"
+            >
+              All
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

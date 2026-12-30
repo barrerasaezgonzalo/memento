@@ -12,8 +12,8 @@ export function NotesOverlays() {
     selectedNote,
     activeModal,
     setActiveModal,
-    pendingNoteDelete,
-    setPendingNoteDelete,
+    noteToDelete,
+    setNoteToDelete,
     confirmDeleteNote,
     notes,
     handleSelectNote,
@@ -73,21 +73,21 @@ export function NotesOverlays() {
         />
       )}
 
-      {pendingNoteDelete && (
+      {noteToDelete && (
         <ConfirmDialog
-          title="¿Eliminar nota?"
+          title="Delete Note"
           description={
             <>
-              ¿Estás seguro de que deseas eliminar{" "}
+              Are you sure you want to delete{" "}
               <span className="font-medium text-slate-700">
-                {pendingNoteDelete.title || "esta nota"}
+                {noteToDelete.title || "this note"}
               </span>
-              ? Esta acción no se puede deshacer.
+              ? This action cannot be undone.
             </>
           }
           icon={<Trash className="h-5 w-5" />}
-          confirmLabel="Eliminar"
-          onCancel={() => setPendingNoteDelete(null)}
+          confirmLabel="Delete"
+          onCancel={() => setNoteToDelete(null)}
           onConfirm={confirmDeleteNote}
         />
       )}

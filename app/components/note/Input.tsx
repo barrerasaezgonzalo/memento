@@ -25,13 +25,18 @@ export function Input() {
                 Ai improved version
               </h3>
             </div>
-            <button
-              type="button"
-              onClick={handleRestoreOriginal}
-              className="cursor-pointer rounded bg-indigo-500 px-3 mr-8 mb-4 py-2 text-sm font-medium text-slate-200 hover:bg-indigo-600"
-            >
-              Back to original
-            </button>
+            <div className="flex flex-col">
+              <button
+                type="button"
+                onClick={handleRestoreOriginal}
+                className="cursor-pointer rounded bg-indigo-500 px-3 mb-2 py-2 text-sm font-medium text-slate-200 hover:bg-indigo-600"
+              >
+                Back to original
+              </button>
+              <p className="text-xs text-slate-500 ">
+                Reverts to the version before AI improvements.
+              </p>
+            </div>
           </div>
         </div>
       )}
@@ -56,13 +61,18 @@ export function Input() {
                 })}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleRestoreVersion}
-              className="cursor-pointer rounded bg-indigo-500 mb-4 px-3 mr-8 py-2 text-sm font-medium text-slate-200 hover:bg-indigo-600"
-            >
-              Restore version
-            </button>
+            <div className="flex flex-col">
+              <button
+                type="button"
+                onClick={handleRestoreVersion}
+                className="cursor-pointer rounded bg-indigo-500 mb-2 px-3  py-2 text-sm font-medium text-slate-200 hover:bg-indigo-600"
+              >
+                Restore version
+              </button>
+              <p className="text-xs text-slate-500 ">
+                Restoring will replace the current note content.
+              </p>
+            </div>
           </div>
 
           <div className="space-y-1 font-mono text-sm">
@@ -113,7 +123,7 @@ export function Input() {
               handleNoteChange({ content: e.target.value }, false)
             }
             onBlur={saveCurrentVersion}
-            placeholder="Escribe aquí..."
+            placeholder="Start writing..."
             className="h-full w-full resize-none border-none bg-white p-3 pr-28 pb-14 text-base text-slate-700 outline-none"
           />
         </div>
